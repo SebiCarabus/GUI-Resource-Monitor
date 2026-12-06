@@ -44,3 +44,7 @@ reports/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+#personal choice
+verif_db.py
+metrics.db*

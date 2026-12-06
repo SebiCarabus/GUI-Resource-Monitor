@@ -4,12 +4,16 @@ from collections import deque
 from datetime import datetime
 import psutil
 from models import RecourceSnapshot
+from storage import MetricsStorage  
+
 
 class ResourceCollector:
-    def __init__(self, interval: float= 1.0, max_history: int = 300):
+    def __init__(self, interval: float= 1.0, max_history: int = 300,storage: MetricsStorage | None = None, batch_size: int = 10):
         """
         interval = the interval at which we do a snapshot at the monitor resources
         max_history = the maximum number of snapshots we can keep in the history
+        storage = where we are gonna store the metrics we record with the sanpshots
+        batchsize = how many snapshots we write at once
         """
         self.interval=interval
         self._history: deque[RecourceSnapshot] = deque(maxlen=max_history)
@@ -17,6 +21,10 @@ class ResourceCollector:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
+        self._storage = storage
+        self._batch_size = batch_size
+        self._buffer: list[RecourceSnapshot] = []
+        
         psutil.cpu_percent(interval=None)
         self._last_net = psutil.net_io_counters()
         self._last_time = time.monotonic()
@@ -49,20 +57,6 @@ class ResourceCollector:
             net_recv_kbps=round(recv_kbps, 2)
         )
 
-
-    def _run(self):
-        """
-        At every interval make a snapshot of the current monitor state
-        """
-        psutil.cpu_percent(interval=None)
-        self._last_net = psutil.net_io_counters()
-        self._last_time = time.monotonic()
-
-        while not self._stop_event.wait(self.interval):
-            snapshot = self._collect_once()
-            with self._lock:
-                self._history.append(snapshot)
-
     def start(self):
         """
         Start the monitoring process if not stated already
@@ -73,13 +67,43 @@ class ResourceCollector:
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
+    def _flush_buffer(self):
+        """
+        Write to the DB and clear the buffer
+        """
+        if self._storage and self._buffer:
+            self._storage.insert_batch(self._buffer)
+            self._buffer.clear()
+
+    def _run(self):
+        """
+        At every clock tick (determined by the self.interval) make a snapshot and save it in history
+        We only write to the DB when the buffer is full
+        """
+        psutil.cpu_percent(interval=None)
+        self._last_net = psutil.net_io_counters()
+        self._last_time = time.monotonic()
+
+        while not self._stop_event.wait(self.interval):
+            snapshot = self._collect_once()
+            with self._lock:
+                self._history.append(snapshot)
+
+            if self._storage:
+                self._buffer.append(snapshot)
+                if len(self._buffer) >= self._batch_size:
+                    self._flush_buffer()
+
+        self._flush_buffer()
+
     def stop(self):
         """
-        Stop the monitory process if it was started already
+        Stop collecting
         """
         self._stop_event.set()
         if self._thread:
             self._thread.join()
+        self._flush_buffer()
 
     def get_latest(self) -> RecourceSnapshot | None:
         """
