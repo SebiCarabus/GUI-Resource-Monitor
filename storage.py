@@ -86,13 +86,17 @@ class MetricsStorage:
 
         with self._lock:
             if max_points is not None:
-                count = self._conn.execute(
-                    "SELECT COUNT(*) FROM metrics WHERE timestamp BETWEEN ? AND ?;",
+                count, actual_start, actual_end = self._conn.execute(
+                    """
+                    SELECT COUNT(*), MIN(timestamp), MAX(timestamp)
+                    FROM metrics
+                    WHERE timestamp BETWEEN ? AND ?;
+                    """,
                     (start_ts, end_ts),
-                ).fetchone()[0]
+                ).fetchone()
 
                 if count > max_points and max_points > 0:
-                    bucket_size = max((end_ts - start_ts) / max_points, 1.0)
+                    bucket_size = max((actual_end - actual_start) / max_points, 1.0)
                     cursor = self._conn.execute(
                         """
                         SELECT
@@ -108,10 +112,10 @@ class MetricsStorage:
                         GROUP BY CAST((timestamp - ?) / ? AS INTEGER)
                         ORDER BY AVG(timestamp) ASC;
                         """,
-                        (start_ts, end_ts, start_ts, bucket_size),
+                        (start_ts, end_ts, actual_start, bucket_size),
                     )
                     return [self._row_to_snapshot(row) for row in cursor.fetchall()]
-
+            
             cursor = self._conn.execute(
                 """
                 SELECT

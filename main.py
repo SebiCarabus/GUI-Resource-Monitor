@@ -16,7 +16,7 @@ def main():
 
     try:
         root = tk.Tk()
-        ResourceMonitorGUI(root, collector, refresh_rate_ms=1000)
+        ResourceMonitorGUI(root, collector, storage, refresh_rate_ms=1000)
         root.mainloop()
     finally:
         collector.stop()
