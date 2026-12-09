@@ -7,6 +7,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from storage import MetricsStorage
 from ui_utils import ScrollableFrame, DateTimePicker
+from exporter import export_figure
 
 
 class HistoryTab(ttk.Frame):
@@ -68,6 +69,9 @@ class HistoryTab(ttk.Frame):
         self.end_picker.pack(side=tk.LEFT)
 
         ttk.Button(row2, text="Load", command=self.load_data).pack(side=tk.LEFT, padx=(12, 0))
+        ttk.Button(row2, text="Export (PDF / JPG)", command=self._export_history).pack(
+            side=tk.LEFT, padx=(8, 0)
+        )
 
     def _build_stats_panel(self):
         stats_frame = ttk.LabelFrame(self, text="Interval Statistics (Min / Avg / Max)", padding=8)
@@ -141,6 +145,7 @@ class HistoryTab(ttk.Frame):
         self.fig.clear()
 
         if not data:
+            self._last_data = []
             self.stats_var.set("No records found for the selected interval.")
             self.canvas.draw()
             return
@@ -200,34 +205,58 @@ class HistoryTab(ttk.Frame):
             ax.grid(True, linestyle="--", alpha=0.5)
             ax.xaxis.set_major_locator(locator)
             ax.xaxis.set_major_formatter(formatter)
+            ax.set_xlabel("Timestamp", fontsize=8)
 
             if metric == "cpu":
                 t, vals = self._break_gaps(timestamps, [s.cpu_percent for s in data])
-                ax.plot(t, vals, color="#1f77b4", linewidth=1.8)
+                ax.plot(t, vals, color="#1f77b4", linewidth=1.8, label="CPU %")
                 ax.fill_between(t, vals, 0, color="#1f77b4", alpha=0.2)
                 ax.set_title("CPU Usage (%)", fontsize=10)
+                ax.set_ylabel("%", fontsize=8)
                 ax.set_ylim(0, 100)
+                ax.legend(loc="upper left", fontsize=8)
             elif metric == "ram":
                 t, vals = self._break_gaps(timestamps, [s.memory_percent for s in data])
-                ax.plot(t, vals, color="#2ca02c", linewidth=1.8)
+                ax.plot(t, vals, color="#2ca02c", linewidth=1.8, label="RAM %")
                 ax.fill_between(t, vals, 0, color="#2ca02c", alpha=0.2)
                 ax.set_title("Memory Usage (%)", fontsize=10)
+                ax.set_ylabel("%", fontsize=8)
                 ax.set_ylim(0, 100)
+                ax.legend(loc="upper left", fontsize=8)
             elif metric == "disk":
                 t, vals = self._break_gaps(timestamps, [s.disk_percent for s in data])
-                ax.plot(t, vals, color="#ff7f0e", linewidth=1.8)
+                ax.plot(t, vals, color="#ff7f0e", linewidth=1.8, label="Disk %")
                 ax.fill_between(t, vals, 0, color="#ff7f0e", alpha=0.2)
                 ax.set_title("Disk Usage (%)", fontsize=10)
+                ax.set_ylabel("%", fontsize=8)
                 ax.set_ylim(0, 100)
+                ax.legend(loc="upper left", fontsize=8)
             elif metric == "net":
                 t_r, recv = self._break_gaps(timestamps, [s.net_recv_kbps for s in data])
                 t_s, sent = self._break_gaps(timestamps, [s.net_sent_kbps for s in data])
                 ax.plot(t_r, recv, color="#d62728", linewidth=1.6, label="Down")
                 ax.plot(t_s, sent, color="#9467bd", linewidth=1.6, label="Up")
                 ax.set_title("Network Speed (KB/s)", fontsize=10)
+                ax.set_ylabel("KB/s", fontsize=8)
                 ax.legend(loc="upper left", fontsize=8)
 
         self.canvas.draw()
+
+    def _export_history(self):
+        if not self._last_data:
+            messagebox.showwarning("No Data", "Load historical data before exporting.")
+            return
+
+        start = self.start_picker.get_datetime(end_of_minute=False).strftime("%Y-%m-%d %H:%M")
+        end = self.end_picker.get_datetime(end_of_minute=True).strftime("%Y-%m-%d %H:%M")
+
+        export_figure(
+            self.fig,
+            self.canvas,
+            title=f"Historical Resource Report ({start} to {end})",
+            subtitle=self.stats_var.get(),
+            default_prefix="history_report",
+        )
 
     @staticmethod
     def _break_gaps(

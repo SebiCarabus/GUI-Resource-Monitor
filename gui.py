@@ -7,6 +7,7 @@ from collector import ResourceCollector
 from storage import MetricsStorage
 from history_tab import HistoryTab
 from ui_utils import ScrollableFrame
+from exporter import export_figure
 
 
 class ResourceMonitorGUI:
@@ -19,7 +20,7 @@ class ResourceMonitorGUI:
     ):
         self.root = root
         self.root.minsize(650, 500)
-        
+
         self.collector = collector
         self.storage = storage
         self.refresh_rate_ms = refresh_rate_ms
@@ -62,6 +63,11 @@ class ResourceMonitorGUI:
             lbl.grid(row=0, column=i, padx=15, sticky="w")
             stats_frame.columnconfigure(i, weight=1)
 
+        ttk.Button(
+            stats_frame, text="Export (PDF / JPG)", command=self._export_live
+        ).grid(row=0, column=4, padx=(10, 0), sticky="e")
+        stats_frame.columnconfigure(4, weight=0)
+
     def _build_charts(self):
         self.scroll_area = ScrollableFrame(self.live_tab)
         self.scroll_area.pack(fill=tk.BOTH, expand=True, padx=10, pady=(5, 10))
@@ -93,6 +99,8 @@ class ResourceMonitorGUI:
             (self.ax_disk, "Disk Usage (%)"),
         ]:
             ax.set_title(title, fontsize=10)
+            ax.set_ylabel("%", fontsize=8)
+            ax.set_xlabel("Time", fontsize=8)
             ax.set_ylim(0, 100)
             ax.set_xlim(0, self.max_points - 1)
             ax.set_xticks([0, self.max_points // 2, self.max_points - 1])
@@ -100,16 +108,22 @@ class ResourceMonitorGUI:
             ax.grid(True, linestyle="--", alpha=0.5)
 
         self.ax_net.set_title("Network Speed (KB/s)", fontsize=10)
+        self.ax_net.set_ylabel("KB/s", fontsize=8)
+        self.ax_net.set_xlabel("Time", fontsize=8)
         self.ax_net.set_xlim(0, self.max_points - 1)
         self.ax_net.set_xticks([0, self.max_points // 2, self.max_points - 1])
         self.ax_net.set_xticklabels([f"{self.max_points}s", f"{self.max_points // 2}s", "Now"])
         self.ax_net.grid(True, linestyle="--", alpha=0.5)
 
-        (self.line_cpu,) = self.ax_cpu.plot([], [], color="#1f77b4", linewidth=2)
-        (self.line_ram,) = self.ax_ram.plot([], [], color="#2ca02c", linewidth=2)
-        (self.line_disk,) = self.ax_disk.plot([], [], color="#ff7f0e", linewidth=2)
+        (self.line_cpu,) = self.ax_cpu.plot([], [], color="#1f77b4", linewidth=2, label="CPU %")
+        (self.line_ram,) = self.ax_ram.plot([], [], color="#2ca02c", linewidth=2, label="RAM %")
+        (self.line_disk,) = self.ax_disk.plot([], [], color="#ff7f0e", linewidth=2, label="Disk %")
         (self.line_net_recv,) = self.ax_net.plot([], [], color="#d62728", linewidth=1.8, label="Down")
         (self.line_net_sent,) = self.ax_net.plot([], [], color="#9467bd", linewidth=1.8, label="Up")
+
+        self.ax_cpu.legend(loc="upper left", fontsize=8)
+        self.ax_ram.legend(loc="upper left", fontsize=8)
+        self.ax_disk.legend(loc="upper left", fontsize=8)
         self.ax_net.legend(loc="upper left", fontsize=8)
 
     def _on_resize(self, event):
@@ -169,6 +183,19 @@ class ResourceMonitorGUI:
         self.ax_net.set_ylim(0, max_net * 1.15)
 
         self.canvas.draw_idle()
+
+    def _export_live(self):
+        subtitle = (
+            f"{self.cpu_var.get()}   |   {self.ram_var.get()}   |   "
+            f"{self.disk_var.get()}   |   {self.net_var.get()}"
+        )
+        export_figure(
+            self.fig,
+            self.canvas,
+            title="Live System Resource Report",
+            subtitle=subtitle,
+            default_prefix="live_monitor",
+        )
 
     def _update_ui(self):
         self._refresh_charts()
