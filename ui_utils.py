@@ -29,6 +29,10 @@ class ScrollableFrame(ttk.Frame):
     def _on_canvas_configure(self, event):
         self.canvas.itemconfigure(self._window_id, width=event.width)
 
+    def destroy(self):
+        self.canvas.unbind_all("<MouseWheel>")
+        super().destroy()
+
     def _bind_mousewheel(self, _event):
         self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
@@ -36,7 +40,11 @@ class ScrollableFrame(ttk.Frame):
         self.canvas.unbind_all("<MouseWheel>")
 
     def _on_mousewheel(self, event):
-        self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        # Don't scroll when all the content already fits in the visible area
+        if self.inner.winfo_reqheight() <= self.canvas.winfo_height():
+            return
+        step = -1 if event.delta > 0 else 1
+        self.canvas.yview_scroll(step * max(abs(event.delta) // 120, 1), "units")
 
 
 
