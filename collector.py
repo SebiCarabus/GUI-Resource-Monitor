@@ -62,24 +62,29 @@ class ResourceCollector:
     # ------------------------------------------------------------------ properties
     @property
     def interval(self) -> float:
+        """Return the sampling interval in seconds."""
         return self._interval
 
     @interval.setter
     def interval(self, value: float):
+        """Set the sampling interval in seconds (must be > 0)."""
         if value <= 0:
             raise ValueError("interval must be > 0")
         self._interval = float(value)
 
     @property
     def max_history(self) -> int:
+        """Return the maximum number of snapshots kept in memory."""
         return self._history.maxlen or 0
 
     @property
     def is_running(self) -> bool:
+        """Return True if the background collection thread is alive."""
         return self._thread is not None and self._thread.is_alive()
 
     @property
     def pending_writes(self) -> int:
+        """Return the number of snapshots buffered and waiting to be written to the DB."""
         with self._buffer_lock:
             return len(self._buffer)
 
@@ -146,6 +151,7 @@ class ResourceCollector:
             del self._buffer[: len(batch)]
 
     def _record_error(self, message: str):
+        """Increment the error counter, store the latest error message, and log a warning."""
         self.error_count += 1
         self.last_error = message
         logger.warning(message)

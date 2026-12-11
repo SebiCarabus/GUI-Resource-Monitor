@@ -31,6 +31,7 @@ def level_color(percent: float) -> str:
 
 
 def format_duration(seconds: float) -> str:
+    """Format a duration in seconds as a compact label (e.g. '30s', '1m30s', '2h')."""
     seconds = int(round(seconds))
     if seconds < 60:
         return f"{seconds}s"
@@ -49,6 +50,7 @@ class ResourceMonitorGUI:
         storage: MetricsStorage,
         refresh_rate_ms: int = 1000,
     ):
+        """Initialize the main window, tabs, charts, shortcuts, and periodic refresh loop."""
         self.root = root
         self.collector = collector
         self.storage = storage
@@ -56,7 +58,7 @@ class ResourceMonitorGUI:
 
         self.root.title("GUI Resource Monitor")
         self.root.geometry("1050x700")
-        self.root.minsize(650, 500)
+        self.root.minsize(690, 500)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         self.max_points = collector.max_history or 60
@@ -90,6 +92,7 @@ class ResourceMonitorGUI:
 
     # ------------------------------------------------------------------ layout
     def _build_stats_panel(self):
+        """Build the live metric summary labels and the pause, interval, and export controls."""
         stats_frame = ttk.LabelFrame(self.live_tab, text="Live System Metrics", padding=10)
         stats_frame.pack(fill=tk.X, padx=10, pady=(10, 5))
 
@@ -108,7 +111,7 @@ class ResourceMonitorGUI:
         controls = ttk.Frame(self.live_tab)
         controls.pack(fill=tk.X, padx=10, pady=(0, 2))
 
-        self.pause_btn = ttk.Button(controls, text="⏸ Pause", width=10, command=self.toggle_pause)
+        self.pause_btn = ttk.Button(controls, text="⏸ Pause", width=11, command=self.toggle_pause)
         self.pause_btn.pack(side=tk.LEFT)
 
         ttk.Label(controls, text="Sample every:").pack(side=tk.LEFT, padx=(14, 4))
@@ -126,6 +129,7 @@ class ResourceMonitorGUI:
         ttk.Button(controls, text="Export (PDF / JPG)", command=self._export_live).pack(side=tk.RIGHT)
 
     def _build_status_bar(self):
+        """Build the bottom status bar showing collector state and keyboard shortcut hints."""
         self.status_var = tk.StringVar(value="Starting…")
         bar = ttk.Frame(self.root, relief=tk.SUNKEN, padding=(8, 2))
         bar.pack(side=tk.BOTTOM, fill=tk.X)
@@ -139,6 +143,7 @@ class ResourceMonitorGUI:
         self._transient_status = None
 
     def _build_charts(self):
+        """Create the scrollable matplotlib figure and canvas for the live resource charts."""
         self.scroll_area = ScrollableFrame(self.live_tab)
         self.scroll_area.pack(fill=tk.BOTH, expand=True, padx=10, pady=(5, 10))
 
@@ -150,11 +155,13 @@ class ResourceMonitorGUI:
         self.scroll_area.canvas.bind("<Configure>", self._on_resize, add="+")
 
     def _bind_shortcuts(self):
+        """Bind keyboard shortcuts for exporting, pausing, and reloading history."""
         self.root.bind_all("<Control-e>", lambda _e: self.export_current_tab())
         self.root.bind_all("<Control-p>", lambda _e: self.toggle_pause())
         self.root.bind_all("<F5>", lambda _e: self.history_tab.load_data())
 
     def _x_ticks(self):
+        """Return x-axis tick positions and formatted labels for the current history window."""
         window = self.max_points * self.collector.interval
         return (
             [0, self.max_points // 2, self.max_points - 1],
@@ -162,6 +169,7 @@ class ResourceMonitorGUI:
         )
 
     def _setup_subplots(self, cols: int):
+        """Create or rebuild the CPU, RAM, disk, and network subplots for the given column count."""
         self.fig.clear()
         self._fills.clear()
 
@@ -205,6 +213,7 @@ class ResourceMonitorGUI:
 
     # ------------------------------------------------------------------ events
     def _on_resize(self, event):
+        """Debounce window resize events before adjusting the subplot grid layout."""
         if event.width < 100:
             return
         if self._resize_job is not None:
@@ -212,6 +221,7 @@ class ResourceMonitorGUI:
         self._resize_job = self.root.after(80, lambda w=event.width: self._apply_resize(w))
 
     def _apply_resize(self, width: int):
+        """Switch between 1-column and 2-column chart layouts based on available width."""
         self._resize_job = None
         new_cols = 1 if width < 750 else 2
         if new_cols != self._current_cols:
@@ -220,12 +230,14 @@ class ResourceMonitorGUI:
             self._refresh_charts()
 
     def _on_tab_changed(self, _event=None):
+        """Force a live chart refresh when switching back to the Live Monitor tab."""
         if self.live_tab_visible:
             self._last_drawn_count = -1
             self._refresh_charts()
 
     @property
     def live_tab_visible(self) -> bool:
+        """Return True if the Live Monitor tab is currently selected."""
         try:
             return self.notebook.select() == str(self.live_tab)
         except tk.TclError:
@@ -243,6 +255,7 @@ class ResourceMonitorGUI:
         self._update_status()
 
     def set_sample_interval(self, seconds: float):
+        """Update the sampling interval, UI refresh rate, and x-axis time labels."""
         self.collector.interval = seconds
         self.refresh_rate_ms = max(int(seconds * 1000), 100)
         self.rate_var.set(self._label_for_interval(seconds))
@@ -252,12 +265,14 @@ class ResourceMonitorGUI:
 
     @staticmethod
     def _label_for_interval(seconds: float) -> str:
+        """Return the display label matching the given sampling interval in seconds."""
         for label, value in REFRESH_OPTIONS.items():
             if math.isclose(value, seconds):
                 return label
         return f"{seconds:g} s"
 
     def export_current_tab(self):
+        """Export the report for whichever tab (Live or History) is currently active."""
         if self.live_tab_visible:
             self._export_live()
         else:
@@ -269,6 +284,7 @@ class ResourceMonitorGUI:
         self.status_var.set(message)
 
         def clear(msg=message):
+            """Clear the temporary status message if it has not been replaced."""
             if self._transient_status == msg:
                 self._transient_status = None
                 self._update_status()
@@ -276,6 +292,7 @@ class ResourceMonitorGUI:
         self.root.after(duration_ms, clear)
 
     def _update_status(self):
+        """Refresh the status bar text with live state, interval, DB count, and errors."""
         if self._transient_status:
             return
         if self.collector.is_running:
@@ -296,11 +313,13 @@ class ResourceMonitorGUI:
 
     # ------------------------------------------------------------------ drawing
     def _update_fill(self, ax, key: str, x: list[int], y: list[float], color: str, alpha: float = 0.2):
+        """Replace the shaded area under a plotted line on the given axis."""
         if key in self._fills:
             self._fills[key].remove()
         self._fills[key] = ax.fill_between(x, y, 0, color=color, alpha=alpha)
 
     def _update_labels(self, latest):
+        """Update the live stats panel text and threshold colors from the latest snapshot."""
         self.cpu_var.set(f"CPU: {latest.cpu_percent:5.1f}%")
         self.ram_var.set(f"RAM: {latest.memory_percent:5.1f}% ({latest.memory_used_gb} GB)")
         self.disk_var.set(f"Disk: {latest.disk_percent:5.1f}%")
@@ -357,6 +376,7 @@ class ResourceMonitorGUI:
         self.canvas.draw_idle()
 
     def _export_live(self):
+        """Export the current live monitor charts and summary metrics as PDF or JPEG."""
         subtitle = (
             f"{self.cpu_var.get()}   |   {self.ram_var.get()}   |   "
             f"{self.disk_var.get()}   |   {self.net_var.get()}"
@@ -383,6 +403,7 @@ class ResourceMonitorGUI:
         self._update_job = self.root.after(self.refresh_rate_ms, self._update_ui)
 
     def _on_close(self):
+        """Cancel scheduled callbacks, stop the collector, and destroy the window."""
         if self._closed:
             return
         self._closed = True

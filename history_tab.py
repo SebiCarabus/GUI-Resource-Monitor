@@ -46,11 +46,13 @@ def compute_stats(data: list[ResourceSnapshot]) -> dict[str, tuple[float, float,
 
 
 def format_stats(data: list[ResourceSnapshot]) -> str:
+    """Format min, average, and max values of a snapshot list as a single display string."""
     stats = compute_stats(data)
     if not stats:
         return "No records found for the selected interval."
 
     def fmt(attr, unit="%"):
+        """Format the (min, avg, max) tuple for a single metric attribute."""
         lo, avg, hi = stats[attr]
         return f"{lo:.1f} / {avg:.1f} / {hi:.1f}{unit}"
 
@@ -96,6 +98,7 @@ def break_gaps(
 # ---------------------------------------------------------------------- widget
 class HistoryTab(ttk.Frame):
     def __init__(self, parent, storage: MetricsStorage, status_callback=None):
+        """Initialize the History tab controls, stats panel, charts, and default preset."""
         super().__init__(parent)
         self.storage = storage
         self._status = status_callback or (lambda msg: None)
@@ -118,6 +121,7 @@ class HistoryTab(ttk.Frame):
 
     # ------------------------------------------------------------------ layout
     def _build_controls(self):
+        """Build interval presets, metric filter checkboxes, date pickers, and action buttons."""
         ctrl_frame = ttk.LabelFrame(self, text="Time Interval & Filters", padding=8)
         ctrl_frame.pack(fill=tk.X, padx=10, pady=(10, 5))
 
@@ -159,21 +163,26 @@ class HistoryTab(ttk.Frame):
     # kept for backwards compatibility with code using the old attribute names
     @property
     def show_cpu(self):
+        """Return the BooleanVar controlling visibility of the CPU chart."""
         return self.show_vars["cpu"]
 
     @property
     def show_ram(self):
+        """Return the BooleanVar controlling visibility of the RAM chart."""
         return self.show_vars["ram"]
 
     @property
     def show_disk(self):
+        """Return the BooleanVar controlling visibility of the disk chart."""
         return self.show_vars["disk"]
 
     @property
     def show_net(self):
+        """Return the BooleanVar controlling visibility of the network chart."""
         return self.show_vars["net"]
 
     def _build_stats_panel(self):
+        """Build the summary panel displaying min, average, and max interval statistics."""
         stats_frame = ttk.LabelFrame(self, text="Interval Statistics (Min / Avg / Max)", padding=8)
         stats_frame.pack(fill=tk.X, padx=10, pady=5)
 
@@ -189,6 +198,7 @@ class HistoryTab(ttk.Frame):
         )
 
     def _build_charts(self):
+        """Create the matplotlib toolbar, scrollable frame, figure, and canvas."""
         toolbar_frame = ttk.Frame(self, padding=(10, 0))
         toolbar_frame.pack(fill=tk.X)
 
@@ -209,6 +219,7 @@ class HistoryTab(ttk.Frame):
         self.scroll_area.canvas.bind("<Configure>", self._on_resize, add="+")
 
     def _on_resize(self, event):
+        """Debounce canvas resize events before adjusting the subplot column count."""
         if event.width < 100:
             return
         if self._resize_job is not None:
@@ -216,6 +227,7 @@ class HistoryTab(ttk.Frame):
         self._resize_job = self.after(80, lambda w=event.width: self._apply_resize(w))
 
     def _apply_resize(self, width: int):
+        """Switch between 1-column and 2-column chart layouts based on available width."""
         self._resize_job = None
         new_cols = 1 if width < 750 else 2
         if new_cols != self._current_cols:
@@ -225,6 +237,7 @@ class HistoryTab(ttk.Frame):
 
     # ------------------------------------------------------------------ loading
     def _apply_preset(self, minutes: int):
+        """Set the date/time pickers to the last `minutes` minutes and load that range."""
         end = datetime.now()
         start = end - timedelta(minutes=minutes)
         self.start_picker.set_datetime(start)
@@ -249,6 +262,7 @@ class HistoryTab(ttk.Frame):
         self._set_loading(True)
 
         def worker():
+            """Run the range query on a background thread and enqueue the result."""
             try:
                 data = self.storage.get_range(start, end, max_points=MAX_PLOT_POINTS)
                 self._results.put((request_id, data, None))
@@ -260,6 +274,7 @@ class HistoryTab(ttk.Frame):
             self._poll_job = self.after(30, self._poll_results)
 
     def _poll_results(self):
+        """Check the result queue on the Tk thread and handle the latest completed query."""
         self._poll_job = None
         try:
             while True:
@@ -279,6 +294,7 @@ class HistoryTab(ttk.Frame):
             self._poll_job = self.after(30, self._poll_results)
 
     def _set_loading(self, loading: bool):
+        """Toggle the loading indicator and Load button state."""
         self.loading = loading
         if loading:
             self.stats_var.set("Loading…")
@@ -291,6 +307,7 @@ class HistoryTab(ttk.Frame):
             self.progress.pack_forget()
 
     def _on_data_loaded(self, data: list[ResourceSnapshot]):
+        """Store newly loaded snapshots, update stats and status text, and redraw charts."""
         self._last_data = data
         self.stats_var.set(format_stats(data))
         self._status(f"History: {len(data)} points loaded")
@@ -298,9 +315,11 @@ class HistoryTab(ttk.Frame):
 
     # ------------------------------------------------------------------ drawing
     def _update_stats(self, data):
+        """Update the interval statistics text from the provided snapshots."""
         self.stats_var.set(format_stats(data))
 
     def _redraw(self):
+        """Clear and redraw the historical charts using the last loaded dataset."""
         self.fig.clear()
         if self._last_data:
             self._plot_data(self._last_data)
@@ -308,6 +327,7 @@ class HistoryTab(ttk.Frame):
             self.canvas.draw_idle()
 
     def _plot_data(self, data):
+        """Plot all enabled metrics from `data` into the figure with gap handling."""
         active = [key for key in METRIC_SPECS if self.show_vars[key].get()]
         if not active:
             self.canvas.draw_idle()
@@ -349,6 +369,7 @@ class HistoryTab(ttk.Frame):
 
     # ------------------------------------------------------------------ export
     def export(self):
+        """Export the currently loaded historical charts and statistics as PDF or JPEG."""
         if not self._last_data:
             messagebox.showwarning("No Data", "Load historical data before exporting.")
             return
@@ -369,9 +390,11 @@ class HistoryTab(ttk.Frame):
 
     @staticmethod
     def _break_gaps(timestamps, values, min_gap_seconds: float = 5.0):
+        """Delegate gap detection to the module-level `break_gaps` helper."""
         return break_gaps(timestamps, values, min_gap_seconds)
 
     def destroy(self):
+        """Cancel pending Tk callbacks before destroying the tab."""
         for job in (self._poll_job, self._resize_job):
             if job is not None:
                 try:

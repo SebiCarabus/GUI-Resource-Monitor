@@ -26,13 +26,16 @@ class MetricsStorage:
             raise StorageError(f"Cannot open database '{db_path}': {exc}") from exc
 
     def __enter__(self):
+        """Enter the context manager and return this storage instance."""
         return self
 
     def __exit__(self, *exc):
+        """Exit the context manager and close the database connection."""
         self.close()
 
     @property
     def closed(self) -> bool:
+        """Return True if the database connection has been closed."""
         return self._closed
 
     def _configure_db(self):
@@ -45,6 +48,7 @@ class MetricsStorage:
             self._conn.execute("PRAGMA synchronous=NORMAL;")
 
     def _create_schema(self):
+        """Create the metrics table and timestamp index if they do not exist."""
         with self._lock:
             self._conn.execute("""
                 CREATE TABLE IF NOT EXISTS metrics (
@@ -65,6 +69,7 @@ class MetricsStorage:
             self._conn.commit()
 
     def _ensure_open(self):
+        """Raise StorageError if the database connection is already closed."""
         if self._closed:
             raise StorageError("Storage is closed")
 

@@ -12,6 +12,7 @@ RETENTION_DAYS = 30  # older records are deleted at startup to keep the DB small
 
 
 def setup_logging():
+    """Configure application logging to write to both the log file and stderr."""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -20,6 +21,7 @@ def setup_logging():
 
 
 def main():
+    """Initialize logging, storage, collector, and launch the Tkinter main loop."""
     setup_logging()
     log = logging.getLogger("main")
 
@@ -52,6 +54,7 @@ def main():
         root = tk.Tk()
 
         def report_callback_exception(exc_type, exc, tb):
+            """Log unhandled Tkinter callback exceptions and display an error dialog."""
             # Any unexpected error in a Tk callback is logged and shown instead of silently lost
             log.error("Unhandled UI error", exc_info=(exc_type, exc, tb))
             messagebox.showerror("Unexpected Error", f"{exc_type.__name__}: {exc}\n\nDetails in {LOG_PATH}")
